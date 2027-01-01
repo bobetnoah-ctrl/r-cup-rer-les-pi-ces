@@ -1,0 +1,38 @@
+name: Luau
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile DEEP DIVE sources
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Download Luau
+        env:
+          LUAU_VERSION: "0.751"
+          LUAU_SHA256: "5078ded062b0fbc9a9250974b4bcaa6cd10886c24ca4cefa75ef6ab6bd4af1e9"
+        run: |
+          mkdir -p "$RUNNER_TEMP/luau"
+          curl --fail --location --silent --show-error \
+            "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip" \
+            --output "$RUNNER_TEMP/luau.zip"
+          echo "${LUAU_SHA256}  ${RUNNER_TEMP}/luau.zip" | sha256sum --check --
+          unzip -q "$RUNNER_TEMP/luau.zip" -d "$RUNNER_TEMP/luau"
+          chmod +x "$RUNNER_TEMP/luau/luau-compile"
+      - name: Compile Luau sources
+        run: |
+          mapfile -d '' sources < <(find deep-dive/src -type f -name '*.lua' -print0 | sort -z)
+          if [ "${#sources[@]}" -eq 0 ]; then
+            echo "No Luau sources found under deep-dive/src" >&2
+            exit 1
+          fi
+          "$RUNNER_TEMP/luau/luau-compile" "${sources[@]}" > "$RUNNER_TEMP/luau-compiled.out"
+          echo "Compiled ${#sources[@]} Luau source files."
